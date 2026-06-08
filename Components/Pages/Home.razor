@@ -1,0 +1,690 @@
+@page "/"
+@rendermode InteractiveServer
+
+<PageTitle>MUSIC_QUEST::AUDIO_INTERFACE</PageTitle>
+
+<div class="player-shell @(IsClassicSkin ? "skin-classic" : "skin-terminal")">
+    @if (IsClassicSkin)
+    {
+        <div class="classic-app">
+            <div class="classic-desktop" @ref="classicDesktopRef">
+                <section class="classic-window classic-desktop-window classic-player-window"
+                         data-window-id="@ClassicWindowIds.Player"
+                         data-min-width="520"
+                         data-min-height="360">
+                    <div class="classic-titlebar classic-window-drag-handle">
+                        <span>WINAMP</span>
+                        <div class="classic-skin-switch">
+                            @foreach (var skin in skins)
+                            {
+                                <button class="classic-skin-btn @(currentSkin == skin.Value ? "active" : "")" @onclick="() => SetSkin(skin.Value)">
+                                    @skin.Label
+                                </button>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="classic-window-body classic-player-window-body">
+                        <div class="classic-main-grid">
+                            <div class="classic-player-shell">
+                                <div class="classic-player-top">
+                                    <div class="classic-spectrum-panel">
+                                        <div class="classic-spectrum-readout">
+                                            <span class="classic-play-indicator">@(isPlaying ? ">" : "[]")</span>
+                                            <span class="classic-time">@FormatTime(currentTime)</span>
+                                        </div>
+                                        <div class="classic-visualizer">
+                                            <canvas class="mq-vis-canvas @GetCustomVisualizerVisibilityClass()" @ref="classicCanvasRef"></canvas>
+                                            <canvas class="mq-vis-canvas mq-milkdrop-canvas @GetMilkdropVisualizerVisibilityClass()" @ref="classicMilkdropCanvasRef"></canvas>
+                                            <div class="frequency-display classic-frequency">
+                                                @for (var i = 0; i < 16; i++)
+                                                {
+                                                    <div class="freq-bar" id="freq-@i"></div>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="classic-display-stack">
+                                        <div class="classic-trackline classic-track-display">
+                                            <span class="classic-track-headline">@GetClassicTrackLine()</span>
+                                            <span class="classic-track-index">c5</span>
+                                        </div>
+                                        <div class="classic-display-stats">
+                                            <div class="classic-stat-box">
+                                                <strong>160</strong>
+                                                <span>kbps</span>
+                                            </div>
+                                            <div class="classic-stat-box">
+                                                <strong>44</strong>
+                                                <span>kHz</span>
+                                            </div>
+                                            <div class="classic-stat-text classic-stat-muted">mono</div>
+                                            <div class="classic-stat-text classic-stat-bright">stereo</div>
+                                        </div>
+                                        <div class="classic-slider-rack">
+                                            <div class="classic-mini-slider-row">
+                                                <span class="classic-mini-slider-label">VIS</span>
+                                                <div class="classic-slider-track-shell">
+                                                    <input class="classic-slider classic-mini-slider" type="range" min="30" max="150" value="@GetIntensityPercent()" @oninput="SetVisualizerIntensity" />
+                                                </div>
+                                                <span class="classic-mini-slider-value">@GetIntensityPercent()%</span>
+                                            </div>
+                                            <div class="classic-mini-slider-row">
+                                                <span class="classic-mini-slider-label">VOL</span>
+                                                <div class="classic-slider-track-shell">
+                                                    <input class="classic-slider classic-mini-slider" type="range" min="0" max="100" value="@volume" @oninput="SetVolume" />
+                                                </div>
+                                                <span class="classic-mini-slider-value">@volume.ToString("D3")</span>
+                                            </div>
+                                            <div class="classic-mini-button-row">
+                                                <button class="classic-chip classic-mini-chip" @onclick="ResetEqualizer">EQ</button>
+                                                <button class="classic-chip classic-mini-chip @(IsClassicPlaylistView ? "active" : "")" @onclick="() => SetClassicPanelView(ClassicPanelViews.Playlist)">PL</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="classic-progress classic-progress-shell">
+                                    <div class="progress-track" @ref="progressBarRef" @onclick="SeekToPosition">
+                                        <div class="progress-fill" style="width: @GetProgressPercent()%"></div>
+                                        <div class="progress-marker" style="left: @GetProgressPercent()%"></div>
+                                    </div>
+                                </div>
+
+                                <div class="classic-divider-groove"></div>
+
+                                <div class="classic-button-deck">
+                                    <div class="classic-transport-row">
+                                        <button class="classic-action classic-transport-btn" @onclick="PreviousTrack">|&lt;&lt;</button>
+                                        <button class="classic-action classic-transport-btn" @onclick="TogglePlay">@GetPlayIcon()</button>
+                                        <button class="classic-action classic-transport-btn" @onclick="StopPlayback">[]</button>
+                                        <button class="classic-action classic-transport-btn" @onclick="NextTrack">&gt;&gt;|</button>
+                                        <button class="classic-action classic-transport-btn eject" @onclick="() => SetClassicPanelView(ClassicPanelViews.Library)">^</button>
+                                    </div>
+                                    <div class="classic-feature-row">
+                                        <button class="classic-action classic-action-wide @(GetShuffleClass())" @onclick="ToggleShuffle">SHUFFLE</button>
+                                        <button class="classic-action classic-action-wide @(GetRepeatClass())" @onclick="ToggleRepeat">REPEAT</button>
+                                        <button class="classic-bolt" @onclick="() => SetClassicPanelView(ClassicPanelViews.Visuals)">FX</button>
+                                    </div>
+                                </div>
+
+                                <div class="classic-control-tray @(classicControlsExpanded ? "is-open" : "")">
+                                    <button class="classic-control-toggle" @onclick="ToggleClassicControls" aria-expanded="@classicControlsExpanded">
+                                        <span>VISUAL CONTROLS</span>
+                                        <span class="classic-control-toggle-icon">@(classicControlsExpanded ? "▲" : "▼")</span>
+                                    </button>
+                                    <div class="classic-control-tray-panel">
+                                        <div class="classic-control-bank">
+                                            <div class="classic-control-row">
+                                                <span class="classic-label">MODE</span>
+                                                <div class="classic-chip-row">
+                                                    @foreach (var mode in visualizerModes)
+                                                    {
+                                                        <button class="classic-chip @(visualizer.Mode == mode.Value ? "active" : "")" @onclick="() => SetVisualizerMode(mode.Value)">
+                                                            @mode.Label
+                                                        </button>
+                                                    }
+                                                </div>
+                                            </div>
+                                            <div class="classic-control-row">
+                                                <span class="classic-label">THEME</span>
+                                                <div class="classic-chip-row">
+                                                    @foreach (var theme in visualizerThemes)
+                                                    {
+                                                        <button class="classic-chip @(visualizer.Theme == theme.Value ? "active" : "")" @onclick="() => SetVisualizerTheme(theme.Value)">
+                                                            @theme.Label
+                                                        </button>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="classic-main-filler" aria-hidden="true"></div>
+                    </div>
+
+                    <div class="classic-resize-handle n" data-resize="n"></div>
+                    <div class="classic-resize-handle e" data-resize="e"></div>
+                    <div class="classic-resize-handle s" data-resize="s"></div>
+                    <div class="classic-resize-handle w" data-resize="w"></div>
+                    <div class="classic-resize-handle ne" data-resize="ne"></div>
+                    <div class="classic-resize-handle nw" data-resize="nw"></div>
+                    <div class="classic-resize-handle se" data-resize="se"></div>
+                    <div class="classic-resize-handle sw" data-resize="sw"></div>
+                </section>
+
+                <section class="classic-window classic-desktop-window classic-equaliser-window"
+                         data-window-id="@ClassicWindowIds.Equaliser"
+                         data-min-width="520"
+                         data-min-height="260">
+                    <div class="classic-titlebar classic-eq-titlebar classic-window-drag-handle">
+                        <span>WINAMP EQUALIZER</span>
+                    </div>
+                    <div class="classic-window-body classic-eq-window-body">
+                        <div class="classic-eq-panel">
+                            <div class="classic-eq-shell">
+                                <div class="classic-eq-top">
+                                    <div class="classic-eq-switches">
+                                        <span class="classic-eq-toggle active">ON</span>
+                                        <span class="classic-eq-toggle">AUTO</span>
+                                    </div>
+                                    <div class="classic-eq-scope" aria-hidden="true">
+                                        <svg viewBox="0 0 180 36" preserveAspectRatio="none" class="classic-eq-scope-svg">
+                                            <polyline points="@GetClassicEqualizerPolyline()"></polyline>
+                                        </svg>
+                                    </div>
+                                    <button class="classic-mini classic-eq-preset" @onclick="ResetEqualizer">RESET</button>
+                                </div>
+                                <div class="classic-eq-debug">@GetEqualizerDebugSummary()</div>
+                                <div class="classic-eq-body">
+                                    <div class="classic-eq-scale">
+                                        <span>+12 dB</span>
+                                        <span>+0 dB</span>
+                                        <span>-12 dB</span>
+                                        <span class="classic-eq-scale-label">EQ</span>
+                                    </div>
+                                    <div class="classic-eq-grid">
+                                        @for (var i = 0; i < equalizerBands.Count; i++)
+                                        {
+                                            var bandIndex = i;
+                                            var band = equalizerBands[i];
+                                            <label class="classic-eq-band" @key="@($"classic-eq-{bandIndex}-{equalizerGains[bandIndex]}")">
+                                                <div class="classic-eq-slider-shell" style="@GetClassicEqualizerStyle(equalizerGains[bandIndex])">
+                                                    <span class="classic-eq-handle" aria-hidden="true"></span>
+                                                    <input class="classic-eq-slider"
+                                                           type="range"
+                                                           min="-12"
+                                                           max="12"
+                                                           step="1"
+                                                           value="@equalizerGains[bandIndex]"
+                                                           title="@($"{band.Label} Hz {FormatGain(equalizerGains[bandIndex])} dB")"
+                                                           @oninput="(args) => SetEqualizerBand(bandIndex, args)" />
+                                                    <span class="classic-eq-band-value">@FormatGain(equalizerGains[bandIndex])</span>
+                                                </div>
+                                                <span class="classic-eq-label">@band.Label</span>
+                                            </label>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="classic-resize-handle n" data-resize="n"></div>
+                    <div class="classic-resize-handle e" data-resize="e"></div>
+                    <div class="classic-resize-handle s" data-resize="s"></div>
+                    <div class="classic-resize-handle w" data-resize="w"></div>
+                    <div class="classic-resize-handle ne" data-resize="ne"></div>
+                    <div class="classic-resize-handle nw" data-resize="nw"></div>
+                    <div class="classic-resize-handle se" data-resize="se"></div>
+                    <div class="classic-resize-handle sw" data-resize="sw"></div>
+                </section>
+
+                <section class="classic-window classic-desktop-window classic-library-window"
+                         data-window-id="@ClassicWindowIds.Library"
+                         data-min-width="720"
+                         data-min-height="420">
+                    <div class="classic-titlebar classic-window-drag-handle"><span>@GetClassicPanelTitle()</span></div>
+                    <div class="classic-window-body classic-library-window-body">
+                        <div class="classic-library-toolbar">
+                            <span class="classic-library-path">@GetClassicPanelMetaLeft()</span>
+                            <span>@GetClassicPanelMetaRight()</span>
+                        </div>
+                        <div class="classic-library-layout">
+                            <aside class="classic-nav">
+                                <button class="classic-nav-item @(IsClassicLibraryView ? "active" : "")" @onclick="() => SetClassicPanelView(ClassicPanelViews.Library)">Local Media</button>
+                                <button class="classic-nav-item @(IsClassicPlaylistView ? "active" : playbackSource == PlaybackSources.Playlist ? "active-secondary" : "")" @onclick="() => SetClassicPanelView(ClassicPanelViews.Playlist)">Playlist</button>
+                                <button class="classic-nav-item @(!IsLocalLibrarySelected ? "active-secondary" : "")" @onclick="() => SetLibrarySource(LibrarySources.Server)">Bundled</button>
+                                <button class="classic-nav-item @(IsLocalLibrarySelected ? "active-secondary" : "")" @onclick="() => SetLibrarySource(LibrarySources.Local)">Folder</button>
+                                <button class="classic-nav-item @(IsClassicVisualsView ? "active" : "")" @onclick="() => SetClassicPanelView(ClassicPanelViews.Visuals)">Visuals</button>
+                                @if (!IsLocalLibrarySelected)
+                                {
+                                    <select class="classic-folder-select" value="@selectedServerFolder" @onchange="SetServerFolder">
+                                        <option value="@AllServerFolders">All Folders</option>
+                                        @foreach (var folder in GetServerFolders())
+                                        {
+                                            <option value="@folder">@GetServerFolderLabel(folder)</option>
+                                        }
+                                    </select>
+                                }
+                                <button class="classic-refresh" onclick="window.beginLocalMusicFolderPick()">Choose Folder</button>
+                                <button class="classic-refresh" @onclick="RefreshTracks">Refresh</button>
+                            </aside>
+                            <div class="classic-library-panel">
+                                @if (IsClassicVisualsView)
+                                {
+                                    <div class="classic-visuals-stage">
+                                        <div class="classic-visuals-meta">
+                                            <span>FULL VISUALIZER</span>
+                                            <div class="classic-visuals-meta-actions">
+                                                <span>@visualizer.Mode.ToUpper() / @visualizer.Theme.ToUpper()</span>
+                                                @if (IsMilkdropMode)
+                                                {
+                                                    <span class="classic-milkdrop-preset">@GetMilkdropPresetDisplayName()</span>
+                                                    <button class="classic-mini classic-add-btn" @onclick="NextMilkdropPreset">NEXT PRESET</button>
+                                                    <button class="classic-mini classic-add-btn" @onclick="RandomMilkdropPreset">RANDOM</button>
+                                                    <label class="classic-mini classic-add-btn classic-upload-btn">
+                                                        LOAD JSON
+                                                        <InputFile OnChange="UploadMilkdropPreset" accept=".json,application/json" />
+                                                    </label>
+                                                }
+                                            </div>
+                                        </div>
+                                        <div class="classic-visuals-canvas-shell">
+                                            <canvas class="classic-visuals-canvas @GetCustomVisualizerVisibilityClass()" @ref="classicVisualsCanvasRef"></canvas>
+                                            <canvas class="classic-visuals-canvas mq-milkdrop-canvas @GetMilkdropVisualizerVisibilityClass()" @ref="classicVisualsMilkdropCanvasRef"></canvas>
+                                        </div>
+                                    </div>
+                                }
+                                else if (IsClassicPlaylistView)
+                                {
+                                    if (playlist.Count == 0)
+                                    {
+                                        <div class="classic-empty">ADD TRACKS FROM THE LIBRARY TO BUILD A SAVED PLAYLIST</div>
+                                    }
+                                    else
+                                    {
+                                        <div class="classic-list playlist-list classic-panel-list">
+                                            <div class="classic-table-head">
+                                                <span>#</span>
+                                                <span>PLAYLIST ENTRY</span>
+                                                <span>ACTIONS</span>
+                                            </div>
+                                            @for (var i = 0; i < playlist.Count; i++)
+                                            {
+                                                var rowIndex = i;
+                                                var track = playlist[rowIndex];
+                                                <div class="classic-item @(IsActivePlaylistTrack(track) ? "active" : "") @(draggedPlaylistIndex == i ? "dragging" : "")"
+                                                     draggable="true"
+                                                     @ondragstart="() => StartPlaylistDrag(rowIndex)"
+                                                     @ondragover:preventDefault="true"
+                                                     @ondragenter:preventDefault="true"
+                                                     @ondrop="() => DropPlaylistTrack(rowIndex)"
+                                                     @onclick="() => PlayTrack(rowIndex, PlaybackSources.Playlist)">
+                                                    <span class="classic-index">@((rowIndex + 1).ToString("D3"))</span>
+                                                    <span class="classic-name">@track.Artist - @track.Title</span>
+                                                    <div class="classic-item-actions" @onclick:stopPropagation="true">
+                                                        <button class="classic-remove-btn" title="Remove from playlist" @onclick="() => RemoveFromPlaylist(rowIndex)">-</button>
+                                                    </div>
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                }
+                                else if (GetDisplayedLibraryTracks().Count == 0)
+                                {
+                                    <div class="classic-empty">@GetDisplayedLibraryHint()</div>
+                                }
+                                else
+                                {
+                                    <div class="classic-list library-list classic-panel-list">
+                                        <div class="classic-table-head classic-library-head">
+                                            <span>#</span>
+                                            <span>TITLE</span>
+                                            <span>ARTIST</span>
+                                            <span>ALBUM</span>
+                                            <span>ACTION</span>
+                                        </div>
+                                        @for (var i = 0; i < GetDisplayedLibraryTracks().Count; i++)
+                                        {
+                                            var rowIndex = i;
+                                            var track = GetDisplayedLibraryTracks()[rowIndex];
+                                            <div class="classic-item @(IsActiveLibraryTrack(track) ? "active" : "") @(track.IsAvailable ? "" : "unavailable")" @onclick="() => PlayDisplayedLibraryTrack(track)">
+                                                <span class="classic-index">@((rowIndex + 1).ToString("D3"))</span>
+                                                <span class="classic-name">@track.Title</span>
+                                                <span class="classic-artist">@track.Artist</span>
+                                                <span class="classic-album">@track.Album</span>
+                                                <button class="classic-mini classic-add-btn" @onclick:stopPropagation="true" @onclick="() => AddToPlaylist(track)" disabled="@(!track.IsAvailable || IsInPlaylist(track.TrackKey))">
+                                                    @(IsInPlaylist(track.TrackKey) ? "SAVED" : "ADD")
+                                                </button>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="classic-resize-handle n" data-resize="n"></div>
+                    <div class="classic-resize-handle e" data-resize="e"></div>
+                    <div class="classic-resize-handle s" data-resize="s"></div>
+                    <div class="classic-resize-handle w" data-resize="w"></div>
+                    <div class="classic-resize-handle ne" data-resize="ne"></div>
+                    <div class="classic-resize-handle nw" data-resize="nw"></div>
+                    <div class="classic-resize-handle se" data-resize="se"></div>
+                    <div class="classic-resize-handle sw" data-resize="sw"></div>
+                </section>
+            </div>
+        </div>
+    }
+    else
+    {
+        var modernQueueTracks = playlist.Count > 0 ? playlist : GetDisplayedLibraryTracks();
+        var modernQueueUsesPlaylist = playlist.Count > 0;
+
+        <div class="modern-shell mq-shell @GetModernShadeClass() @(IsMilkdropMode ? "is-milkdrop-background" : "")">
+            @if (IsMilkdropMode)
+            {
+                <div class="modern-milkdrop-background" aria-hidden="true">
+                    <canvas class="mq-vis-canvas is-hidden" @ref="terminalCanvasRef"></canvas>
+                    <canvas class="mq-vis-canvas mq-milkdrop-canvas" @ref="terminalMilkdropCanvasRef"></canvas>
+                </div>
+            }
+
+            <aside class="modern-sidebar">
+                <div class="modern-brand">
+                    <span class="modern-brand-mark">MQ</span>
+                    <span>MusicQuest</span>
+                </div>
+
+                <nav class="modern-nav" aria-label="Modern player navigation">
+                    <button class="modern-nav-item active" type="button">
+                        <span class="modern-nav-icon">></span>
+                        <span>Now Playing</span>
+                    </button>
+                    <button class="modern-nav-item @(!IsLocalLibrarySelected ? "active-secondary" : "")" type="button" @onclick="() => SetLibrarySource(LibrarySources.Server)">
+                        <span class="modern-nav-icon">#</span>
+                        <span>Library</span>
+                    </button>
+                    <button class="modern-nav-item @(modernQueueUsesPlaylist ? "active-secondary" : "")" type="button">
+                        <span class="modern-nav-icon">=</span>
+                        <span>Playlists</span>
+                    </button>
+                    <button class="modern-nav-item @(IsLocalLibrarySelected ? "active-secondary" : "")" type="button" @onclick="() => SetLibrarySource(LibrarySources.Local)">
+                        <span class="modern-nav-icon">[]</span>
+                        <span>Local Folder</span>
+                    </button>
+                    <button class="modern-nav-item" type="button" @onclick="OpenModernEqualizer">
+                        <span class="modern-nav-icon">EQ</span>
+                        <span>Equalizer</span>
+                    </button>
+                </nav>
+
+                <div class="modern-sidebar-section">
+                    <div class="modern-section-title">
+                        <span>Sources</span>
+                        <span>@((serverTracks.Count + localTracks.Count).ToString("D3"))</span>
+                    </div>
+                    <div class="modern-source-grid">
+                        <button class="modern-pill @(!IsLocalLibrarySelected ? "active" : "")" type="button" @onclick="() => SetLibrarySource(LibrarySources.Server)">Bundled</button>
+                        <button class="modern-pill @(IsLocalLibrarySelected ? "active" : "")" type="button" @onclick="() => SetLibrarySource(LibrarySources.Local)">Folder</button>
+                    </div>
+                    @if (!IsLocalLibrarySelected)
+                    {
+                        <select class="modern-select" value="@selectedServerFolder" @onchange="SetServerFolder" aria-label="Bundled music folder">
+                            <option value="@AllServerFolders">All Folders</option>
+                            @foreach (var folder in GetServerFolders())
+                            {
+                                <option value="@folder">@GetServerFolderLabel(folder)</option>
+                            }
+                        </select>
+                    }
+                    <button class="modern-outline-action" type="button" onclick="window.beginLocalMusicFolderPick()">Choose Folder</button>
+                    <button class="modern-outline-action" type="button" @onclick="RefreshTracks">Refresh Library</button>
+                </div>
+
+                <div class="modern-sidebar-section">
+                    <div class="modern-section-title">
+                        <span>Skin</span>
+                    </div>
+                    <div class="modern-source-grid">
+                        @foreach (var skin in skins)
+                        {
+                            <button class="modern-pill @(currentSkin == skin.Value ? "active" : "")" type="button" @onclick="() => SetSkin(skin.Value)">@skin.Label</button>
+                        }
+                    </div>
+                </div>
+
+                <div class="modern-sidebar-section">
+                    <div class="modern-section-title">
+                        <span>Shade</span>
+                    </div>
+                    <div class="modern-shade-grid">
+                        @foreach (var shade in modernShades)
+                        {
+                            <button class="modern-shade-option shade-@shade.Value @(currentModernShade == shade.Value ? "active" : "")"
+                                    type="button"
+                                    title="@shade.Label"
+                                    aria-label="@($"Use {shade.Label} shade")"
+                                    @onclick="() => SetModernShade(shade.Value)">
+                                <span></span>
+                            </button>
+                        }
+                    </div>
+                </div>
+            </aside>
+
+            <main class="modern-now">
+                <div class="modern-panel-heading">
+                    <span>Now Playing</span>
+                    <span>@GetPlaybackModeLabel()</span>
+                </div>
+
+                <section class="modern-hero">
+                    @if (currentTrack is null)
+                    {
+                        <div class="modern-cover modern-cover-empty">
+                            <span>Select Track</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="modern-cover">
+                            <img src="@GetAlbumArt(currentTrack)" alt="@($"{currentTrack.Title} album art")" @onerror="OnAlbumArtError" />
+                        </div>
+                    }
+                </section>
+
+                <section class="modern-visualizer-card">
+                    <div class="modern-panel-heading">
+                        <span>Visualizer</span>
+                        <span>@visualizer.Mode / @visualizer.Theme</span>
+                    </div>
+                    @if (IsMilkdropMode)
+                    {
+                        <div class="modern-milkdrop-status">
+                            <span>Milkdrop is running as page background</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="modern-visualizer">
+                            <canvas class="mq-vis-canvas" @ref="terminalCanvasRef"></canvas>
+                            <canvas class="mq-vis-canvas mq-milkdrop-canvas is-hidden" @ref="terminalMilkdropCanvasRef"></canvas>
+                            <div class="frequency-display">
+                                @for (var i = 0; i < 16; i++)
+                                {
+                                    <div class="freq-bar" id="freq-@i"></div>
+                                }
+                            </div>
+                        </div>
+                    }
+                    <div class="modern-control-strip">
+                        @foreach (var mode in visualizerModes)
+                        {
+                            <button class="modern-icon-pill viz-mode-@mode.Value @(visualizer.Mode == mode.Value ? "active" : "")"
+                                    type="button"
+                                    title="@mode.Label"
+                                    aria-label="@($"Visualizer mode {mode.Label}")"
+                                    @onclick="() => SetVisualizerMode(mode.Value)">
+                                @((MarkupString)GetVisualizerModeIcon(mode.Value))
+                            </button>
+                        }
+                        @foreach (var theme in visualizerThemes)
+                        {
+                            <button class="modern-icon-pill theme-@theme.Value @(visualizer.Theme == theme.Value ? "active" : "")"
+                                    type="button"
+                                    title="@theme.Label"
+                                    aria-label="@($"Visualizer theme {theme.Label}")"
+                                    @onclick="() => SetVisualizerTheme(theme.Value)">
+                                @((MarkupString)GetVisualizerThemeIcon(theme.Value))
+                            </button>
+                        }
+                        <button class="modern-icon-pill" type="button" title="Reset EQ" aria-label="Reset equalizer" @onclick="ResetEqualizer">
+                            @((MarkupString)GetVisualizerActionIcon("eq"))
+                        </button>
+                        <label class="modern-intensity">
+                            <span>Intensity</span>
+                            <input type="range" min="30" max="150" value="@GetIntensityPercent()" @oninput="SetVisualizerIntensity" />
+                            <strong>@GetIntensityPercent()%</strong>
+                        </label>
+                    </div>
+                    @if (IsMilkdropMode)
+                    {
+                        <div class="modern-control-strip">
+                            <span class="modern-muted">@GetMilkdropPresetDisplayName()</span>
+                            <button class="modern-icon-pill" type="button" title="Next preset" aria-label="Next Milkdrop preset" @onclick="NextMilkdropPreset">
+                                @((MarkupString)GetVisualizerActionIcon("next"))
+                            </button>
+                            <button class="modern-icon-pill" type="button" title="Random preset" aria-label="Random Milkdrop preset" @onclick="RandomMilkdropPreset">
+                                @((MarkupString)GetVisualizerActionIcon("random"))
+                            </button>
+                        </div>
+                    }
+                </section>
+            </main>
+
+            <aside class="modern-queue">
+                <div class="modern-panel-heading">
+                    <span>Queue</span>
+                    <span>@(modernQueueUsesPlaylist ? "Playlist" : GetDisplayedLibraryTitle())</span>
+                </div>
+
+                @if (modernQueueTracks.Count == 0)
+                {
+                    <div class="modern-empty">
+                        <strong>No audio files</strong>
+                        <span>@GetDisplayedLibraryHint()</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="modern-queue-list">
+                        @for (var i = 0; i < modernQueueTracks.Count; i++)
+                        {
+                            var rowIndex = i;
+                            var track = modernQueueTracks[rowIndex];
+                            var isActive = modernQueueUsesPlaylist ? IsActivePlaylistTrack(track) : IsActiveLibraryTrack(track);
+                            <div class="modern-queue-row @(isActive ? "active" : "") @(track.IsAvailable ? "" : "unavailable")"
+                                 @onclick="() => PlayModernQueueTrack(rowIndex, track, modernQueueUsesPlaylist)">
+                                <span class="modern-eq-bars @(isActive && isPlaying ? "playing" : "")"><i></i><i></i><i></i></span>
+                                <img src="@GetAlbumArt(track)" alt="" @onerror="OnAlbumArtError" />
+                                <span class="modern-queue-meta">
+                                    <strong>@track.Title</strong>
+                                    <small>@track.Artist</small>
+                                </span>
+                                <span class="modern-duration">@FormatTime(track.Duration.TotalSeconds)</span>
+                                <span class="modern-row-actions" @onclick:stopPropagation="true">
+                                    @if (modernQueueUsesPlaylist)
+                                    {
+                                        <button type="button" @onclick="() => MovePlaylistTrack(rowIndex, -1)" disabled="@(rowIndex == 0)">Up</button>
+                                        <button type="button" @onclick="() => MovePlaylistTrack(rowIndex, 1)" disabled="@(rowIndex == playlist.Count - 1)">Dn</button>
+                                        <button type="button" @onclick="() => RemoveFromPlaylist(rowIndex)">Del</button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" @onclick="() => AddToPlaylist(track)" disabled="@(!track.IsAvailable || IsInPlaylist(track.TrackKey))">@(IsInPlaylist(track.TrackKey) ? "Saved" : "Add")</button>
+                                    }
+                                </span>
+                            </div>
+                        }
+                    </div>
+                }
+
+                <div class="modern-queue-footer">
+                    <span>@modernQueueTracks.Count songs</span>
+                    <span>@FormatPlaylistDuration(modernQueueTracks)</span>
+                </div>
+            </aside>
+
+            <footer class="modern-bottom-player">
+                <div class="modern-mini-track">
+                    @if (currentTrack is null)
+                    {
+                        <div class="modern-mini-cover"></div>
+                        <span>
+                            <strong>No Track Selected</strong>
+                            <small>MusicQuest</small>
+                        </span>
+                    }
+                    else
+                    {
+                        <img src="@GetAlbumArt(currentTrack)" alt="" @onerror="OnAlbumArtError" />
+                        <span>
+                            <strong>@currentTrack.Title</strong>
+                            <small>@currentTrack.Artist</small>
+                        </span>
+                    }
+                </div>
+                <div class="modern-bottom-controls">
+                    <button class="modern-icon-button @(isShuffling ? "active" : "")" type="button" @onclick="ToggleShuffle">SH</button>
+                    <button class="modern-icon-button" type="button" @onclick="PreviousTrack">PREV</button>
+                    <button class="modern-play-button compact @(isPlaying ? "active" : "")" type="button" @onclick="TogglePlay">@GetPlayIcon()</button>
+                    <button class="modern-icon-button" type="button" @onclick="NextTrack">NEXT</button>
+                    <button class="modern-icon-button @(isRepeating ? "active" : "")" type="button" @onclick="ToggleRepeat">RP</button>
+                </div>
+                <div class="modern-bottom-progress">
+                    <div class="modern-progress-track" @ref="progressBarRef" @onclick="SeekToPosition">
+                        <div class="modern-progress-fill" style="width: @GetProgressPercent()%"></div>
+                        <div class="modern-progress-thumb" style="left: @GetProgressPercent()%"></div>
+                    </div>
+                    <div class="modern-time-row">
+                        <span>@FormatTime(currentTime)</span>
+                        <span>@FormatTime(duration)</span>
+                    </div>
+                </div>
+                <label class="modern-bottom-volume">
+                    <span>Vol</span>
+                    <input type="range" min="0" max="100" value="@volume" @oninput="SetVolume" />
+                </label>
+            </footer>
+
+            @if (modernEqualizerOpen)
+            {
+                <div class="modern-modal-backdrop" @onclick="CloseModernEqualizer">
+                    <section class="modern-eq-modal" role="dialog" aria-modal="true" aria-labelledby="modern-eq-title" @onclick:stopPropagation="true">
+                        <header class="modern-eq-modal-header">
+                            <div>
+                                <span class="modern-modal-kicker">Audio Control</span>
+                                <h2 id="modern-eq-title">Equalizer</h2>
+                            </div>
+                            <button class="modern-modal-close" type="button" @onclick="CloseModernEqualizer" aria-label="Close equalizer">Close</button>
+                        </header>
+
+                        <div class="modern-eq-debug">@GetEqualizerDebugSummary()</div>
+
+                        <div class="modern-eq-modal-grid">
+                            @for (var i = 0; i < equalizerBands.Count; i++)
+                            {
+                                var bandIndex = i;
+                                var band = equalizerBands[i];
+                                <label class="modern-eq-band" @key="@($"modern-eq-{bandIndex}-{equalizerGains[bandIndex]}")">
+                                    <span>@FormatGain(equalizerGains[bandIndex]) dB</span>
+                                    <input type="range"
+                                           min="-12"
+                                           max="12"
+                                           step="1"
+                                           value="@equalizerGains[bandIndex]"
+                                           title="@($"{band.Label} Hz {FormatGain(equalizerGains[bandIndex])} dB")"
+                                           @oninput="(args) => SetEqualizerBand(bandIndex, args)" />
+                                    <strong>@band.Label</strong>
+                                </label>
+                            }
+                        </div>
+
+                        <footer class="modern-eq-modal-actions">
+                            <button class="modern-pill" type="button" @onclick="ResetEqualizer">Reset EQ</button>
+                            <button class="modern-pill active" type="button" @onclick="CloseModernEqualizer">Done</button>
+                        </footer>
+                    </section>
+                </div>
+            }
+        </div>
+    }
+
+    <audio id="audioPlayer" @ref="audioRef" @ontimeupdate="OnTimeUpdate" @onloadedmetadata="OnLoadedMetadata" @onended="OnTrackEnded"></audio>
+</div>
